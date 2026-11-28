@@ -84,6 +84,23 @@ describe("process classification, ancestor PID safety, and keyring backend", () 
     )
   })
 
+  it("matches agy through shell wrappers and rejects shells running other scripts", () => {
+    // Shell wrapper invoking the CLI script directly
+    assert.equal(isAgyArgv(["bash", "/opt/bin/agy"], "bash"), true)
+    assert.equal(
+      isAgyArgv(["sh", "/usr/local/bin/antigravity-cli"], "sh"),
+      true
+    )
+    // Interactive/one-shot shell commands are never matched
+    assert.equal(isAgyArgv(["bash", "-c", "agy chat"], "bash"), false)
+    assert.equal(isAgyArgv(["bash", "-lc", "agy"], "bash"), false)
+    // Shell running an unrelated script
+    assert.equal(isAgyArgv(["bash", "/home/u/build.sh"], "bash"), false)
+    // Non-target comm with empty argv falls back to the comm check only
+    assert.equal(isAgyArgv([], "postgres"), false)
+    assert.equal(isAgyArgv([], "agy"), true)
+  })
+
   it("protects ancestor/child PIDs, filters foreign UIDs, and skips zombies", () => {
     const psSample = [
       "1000   500     1 S agy             /home/u/.local/bin/agy",
