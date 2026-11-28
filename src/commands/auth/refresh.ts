@@ -19,13 +19,12 @@ import {
 } from "../../utils/paths.js"
 import {
   type Profile,
-  getProfile,
   listProfiles,
   loadProfileSnapshots,
   setProfileClient,
   updateProfileFile,
 } from "../../utils/profiles.js"
-import { sanitizeErrorMessage } from "../../utils/redact.js"
+import { normalizeEmail, sanitizeErrorMessage } from "../../utils/redact.js"
 import { detectCurrentSessionEmail } from "../../utils/session.js"
 import { patchAuthFileTokens } from "../../utils/token-builders.js"
 import {
@@ -229,11 +228,20 @@ export default defineCommand({
       return
     }
 
+    // Resolve targets from the already-loaded list instead of re-reading
+    // each profile's meta.json from disk per lookup.
+    const findLoadedProfile = (email: string | null) => {
+      const normalized = email ? normalizeEmail(email) : null
+      return normalized
+        ? (profiles.find((profile) => profile.email === normalized) ?? null)
+        : null
+    }
+
     let targets: Profile[] = []
     if (args.all) {
       targets = profiles
     } else if (posEmail) {
-      const found = getProfile(posEmail)
+      const found = findLoadedProfile(posEmail)
       if (!found) {
         reportError(`No profile for ${posEmail}`, json)
         return
@@ -242,7 +250,7 @@ export default defineCommand({
     } else {
       const activeEmail = detectCurrentSessionEmail() ?? getActiveAccountEmail()
       if (!interactive || profiles.length === 1) {
-        const activeMatch = activeEmail ? getProfile(activeEmail) : null
+        const activeMatch = findLoadedProfile(activeEmail)
         const fallback = profiles[0]
         if (activeMatch) targets = [activeMatch]
         else if (fallback) targets = [fallback]
@@ -275,7 +283,7 @@ export default defineCommand({
         if (selected === "__all__") {
           targets = profiles
         } else {
-          const match = getProfile(selected)
+          const match = findLoadedProfile(selected)
           if (match) targets = [match]
         }
       }
