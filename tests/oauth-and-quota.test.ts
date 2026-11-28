@@ -12,6 +12,7 @@ import {
   extractClientsFromBinary,
   fetchQuota,
   generatePkcePair,
+  getQuotaWithRefresh,
   refreshAccessTokenAnyClient,
   resolveFamilyQuota,
   startCallbackServer,
@@ -370,6 +371,113 @@ describe("OAuth PKCE, loopback server, binary discovery, and quota API", () => {
     assert.equal(
       resolveFamilyQuota(sampleModels, "claude")?.name,
       "claude-sonnet-4-5"
+    )
+  })
+})
+
+describe("quota refresh overlap", () => {
+  let tempDir = ""
+  const savedEnv: Record<string, string | undefined> = {}
+  const activeServers: http.Server[] = []
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), "agk-quota-test-"))
+    for (const key of [
+      "AGK_OAUTH_TOKEN_URL",
+      "AGK_USERINFO_URL",
+      "AGK_CLOUD_CODE_URL",
+    ] as const) {
+      savedEnv[key] = process.env[key]
+    }
+  })
+
+  afterEach(async () => {
+    for (const srv of activeServers.splice(0)) {
+      srv.closeAllConnections?.()
+      await new Promise<void>((resolve) => srv.close(() => resolve()))
+    }
+    for (const [key, val] of Object.entries(savedEnv)) {
+      if (val === undefined) Reflect.deleteProperty(process.env, key)
+      else process.env[key] = val
+    }
+    rmSync(tempDir, { recursive: true, force: true })
+  })
+
+  it("fetches userinfo in parallel with project id and quota", async () => {
+    let projectRequestedBeforeUserinfoDone = false
+    let userinfoDone = false
+
+    const server = http.createServer((req, res) => {
+      if (req.url === "/token") {
+        res.writeHead(200, { "Content-Type": "application/json" })
+        res.end(
+          JSON.stringify({
+            access_token: "ya29." + "quota_access",
+            expires_in: 3600,
+          })
+        )
+        return
+      }
+      if (req.url === "/userinfo") {
+        setTimeout(() => {
+          userinfoDone = true
+          res.writeHead(200, { "Content-Type": "application/json" })
+          res.end(JSON.stringify({ email: "Parallel@Gmail.com" }))
+        }, 200)
+        return
+      }
+      if (req.url === "/v1internal:loadCodeAssist") {
+        if (!userinfoDone) projectRequestedBeforeUserinfoDone = true
+        res.writeHead(200, { "Content-Type": "application/json" })
+        res.end(JSON.stringify({ cloudaicompanionProject: "proj-9" }))
+        return
+      }
+      if (req.url === "/v1internal:fetchAvailableModels") {
+        res.writeHead(200, { "Content-Type": "application/json" })
+        res.end(
+          JSON.stringify({
+            models: {
+              "models/gemini-3-pro-high": {
+                quotaInfo: { remainingFraction: 0.5 },
+              },
+            },
+          })
+        )
+        return
+      }
+      res.writeHead(404).end()
+    })
+    activeServers.push(server)
+    const port = await new Promise<number>((resolve, reject) => {
+      server.listen(0, "127.0.0.1", () => {
+        const addr = server.address()
+        if (addr && typeof addr === "object") resolve(addr.port)
+        else reject(new Error("no address"))
+      })
+    })
+    const base = `http://127.0.0.1:${port}`
+    process.env["AGK_OAUTH_TOKEN_URL"] = `${base}/token`
+    process.env["AGK_USERINFO_URL"] = `${base}/userinfo`
+    process.env["AGK_CLOUD_CODE_URL"] = base
+
+    const result = await getQuotaWithRefresh(
+      "1//" + "refresh_token",
+      [
+        {
+          id: "client-id.apps.googleusercontent.com",
+          secret: "GOCSPX-" + "secretsecretsecret",
+          label: "test",
+        },
+      ],
+      { includeUserInfo: true }
+    )
+
+    assert.equal(result.email, "parallel@gmail.com")
+    assert.equal(result.models.length, 1)
+    assert.equal(
+      projectRequestedBeforeUserinfoDone,
+      true,
+      "project id request should not wait for the userinfo response"
     )
   })
 })
