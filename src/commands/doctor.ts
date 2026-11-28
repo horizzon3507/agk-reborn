@@ -34,7 +34,7 @@ import {
   getProfilesDir,
 } from "../utils/paths.js"
 import { listAgyProcesses } from "../utils/processes.js"
-import { listCorruptProfileDirs, listProfiles } from "../utils/profiles.js"
+import { inspectProfiles } from "../utils/profiles.js"
 import { getColors, isInteractiveSession } from "../utils/tui.js"
 
 export type DoctorCheckStatus = "ok" | "warn" | "fail"
@@ -318,8 +318,7 @@ export default defineCommand({
       }
     }
 
-    const profiles = listProfiles()
-    const corruptDirs = listCorruptProfileDirs()
+    const { profiles, corruptDirs } = inspectProfiles()
     if (corruptDirs.length > 0) {
       addCheck(
         "corrupt_profiles",

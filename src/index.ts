@@ -115,6 +115,7 @@ export {
   encodeRelPath,
   getProfile,
   getProfilePath,
+  inspectProfiles,
   listCorruptProfileDirs,
   listProfiles,
   loadProfileSnapshots,

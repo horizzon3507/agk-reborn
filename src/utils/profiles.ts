@@ -275,26 +275,38 @@ export function getProfilePath(email: string): string {
   return assertWithinDir(profilesDir, join(profilesDir, sanitizeEmail(email)))
 }
 
-export function listProfiles(): Profile[] {
+export interface ProfileScan {
+  profiles: Profile[]
+  corruptDirs: string[]
+}
+
+function scanProfileDirs(): ProfileScan {
   const profilesDir = getProfilesDir()
-  if (!existsSync(profilesDir)) return []
+  if (!existsSync(profilesDir)) return { profiles: [], corruptDirs: [] }
 
   let entries: Dirent[]
   try {
     entries = readdirSync(profilesDir, { withFileTypes: true })
   } catch {
-    return []
+    return { profiles: [], corruptDirs: [] }
   }
 
   const byEmail = new Map<string, Profile>()
+  const corruptDirs: string[] = []
 
   for (const entry of entries) {
-    if (!entry.isDirectory() || entry.isSymbolicLink()) continue
     if (entry.name.startsWith(".")) continue
-
     const profilePath = join(profilesDir, entry.name)
+    if (entry.isSymbolicLink() || !entry.isDirectory()) {
+      corruptDirs.push(profilePath)
+      continue
+    }
+
     const meta = readMeta(profilePath)
-    if (!meta) continue
+    if (!meta) {
+      corruptDirs.push(profilePath)
+      continue
+    }
 
     const candidate: Profile = {
       email: meta.email,
@@ -313,33 +325,24 @@ export function listProfiles(): Profile[] {
     }
   }
 
-  return [...byEmail.values()].sort((a, b) => a.email.localeCompare(b.email))
+  return {
+    profiles: [...byEmail.values()].sort((a, b) =>
+      a.email.localeCompare(b.email)
+    ),
+    corruptDirs,
+  }
+}
+
+export function listProfiles(): Profile[] {
+  return scanProfileDirs().profiles
 }
 
 export function listCorruptProfileDirs(): string[] {
-  const profilesDir = getProfilesDir()
-  if (!existsSync(profilesDir)) return []
+  return scanProfileDirs().corruptDirs
+}
 
-  let entries: Dirent[]
-  try {
-    entries = readdirSync(profilesDir, { withFileTypes: true })
-  } catch {
-    return []
-  }
-
-  const corrupt: string[] = []
-  for (const entry of entries) {
-    if (entry.name.startsWith(".")) continue
-    const fullPath = join(profilesDir, entry.name)
-    if (entry.isSymbolicLink() || !entry.isDirectory()) {
-      corrupt.push(fullPath)
-      continue
-    }
-    if (readMeta(fullPath) === null) {
-      corrupt.push(fullPath)
-    }
-  }
-  return corrupt
+export function inspectProfiles(): ProfileScan {
+  return scanProfileDirs()
 }
 
 export function getProfile(email: string): Profile | null {
