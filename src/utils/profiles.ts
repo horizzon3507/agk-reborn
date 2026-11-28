@@ -233,6 +233,14 @@ function findExistingProfileDir(normalizedTargetEmail: string): string | null {
   const profilesDir = getProfilesDir()
   if (!existsSync(profilesDir)) return null
 
+  // Fast path: the deterministic directory for this email. Avoids scanning
+  // and reading every profile's meta.json on each lookup.
+  const directPath = join(profilesDir, sanitizeEmail(normalizedTargetEmail))
+  const directMeta = readMeta(directPath)
+  if (directMeta && directMeta.email === normalizedTargetEmail) {
+    return assertWithinDir(profilesDir, directPath)
+  }
+
   let entries: Dirent[]
   try {
     entries = readdirSync(profilesDir, { withFileTypes: true })
@@ -337,6 +345,23 @@ export function listCorruptProfileDirs(): string[] {
 export function getProfile(email: string): Profile | null {
   const normalized = normalizeEmail(email)
   if (!normalized) return null
+  // Fast path: read only the deterministic directory for this email instead
+  // of scanning and parsing every profile on disk.
+  const profilesDir = getProfilesDir()
+  const directPath = join(profilesDir, sanitizeEmail(normalized))
+  const directMeta = readMeta(directPath)
+  if (directMeta && directMeta.email === normalized) {
+    return {
+      email: directMeta.email,
+      name: directMeta.name ?? null,
+      clientId: directMeta.clientId ?? null,
+      clientSecret: directMeta.clientSecret ?? null,
+      createdAt: directMeta.createdAt,
+      updatedAt: directMeta.updatedAt,
+      path: directPath,
+      files: directMeta.files,
+    }
+  }
   return listProfiles().find((profile) => profile.email === normalized) ?? null
 }
 
