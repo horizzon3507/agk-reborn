@@ -63,15 +63,25 @@ function isTruthyEnv(raw: string | undefined): boolean {
   return val === "1" || val === "true" || val === "yes"
 }
 
+let cachedWsl: boolean | null = null
+
 function isWslEnvironment(): boolean {
-  if (process.platform !== "linux") return false
-  if (process.env["WSL_DISTRO_NAME"] || process.env["WSL_INTEROP"]) return true
-  try {
-    const version = readFileSync("/proc/version", "utf-8")
-    return /microsoft|wsl/i.test(version)
-  } catch {
+  if (cachedWsl !== null) return cachedWsl
+  if (process.platform !== "linux") {
+    cachedWsl = false
     return false
   }
+  if (process.env["WSL_DISTRO_NAME"] || process.env["WSL_INTEROP"]) {
+    cachedWsl = true
+    return true
+  }
+  try {
+    const version = readFileSync("/proc/version", "utf-8")
+    cachedWsl = /microsoft|wsl/i.test(version)
+  } catch {
+    cachedWsl = false
+  }
+  return cachedWsl
 }
 
 export function validateBrowserUrl(targetUrl: string): string {
@@ -119,10 +129,11 @@ export function openBrowser(targetUrl: string): boolean {
   }
 
   const platform = process.platform
+  const wsl = isWslEnvironment()
 
   if (
     platform === "linux" &&
-    !isWslEnvironment() &&
+    !wsl &&
     !process.env["DISPLAY"] &&
     !process.env["WAYLAND_DISPLAY"]
   ) {
@@ -136,7 +147,7 @@ export function openBrowser(targetUrl: string): boolean {
   if (platform === "darwin") {
     command = "open"
     args = [safeUrl]
-  } else if (platform === "win32" || isWslEnvironment()) {
+  } else if (platform === "win32" || wsl) {
     command = platform === "win32" ? "cmd.exe" : "cmd.exe"
     args = ["/c", "start", '""', `"${safeUrl}"`]
     verbatim = platform === "win32"
