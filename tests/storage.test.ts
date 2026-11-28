@@ -314,6 +314,17 @@ describe("storage, atomic fs, lock, and profile safety", () => {
     assert.equal(listCorruptProfileDirs().length, 1)
   })
 
+  it("directory resolution tracks env changes despite memoization", () => {
+    const first = join(sandboxRoot, "home-a")
+    const second = join(sandboxRoot, "home-b")
+    process.env["AGK_HOME"] = first
+    assert.equal(getAgkDir(), first)
+    process.env["AGK_HOME"] = second
+    assert.equal(getAgkDir(), second)
+    Reflect.deleteProperty(process.env, "AGK_HOME")
+    assert.notEqual(getAgkDir(), second)
+  })
+
   it("getProfile resolves via the deterministic directory fast path", () => {
     saveProfile("fast@gmail.com", [
       {
