@@ -27,10 +27,11 @@ Performance pass across the hot paths: fewer disk reads on every account operati
 - `listProfiles` and `listCorruptProfileDirs` share a single directory scan through the new `inspectProfiles`, so `agk doctor` reads each profile once instead of twice.
 - Linux process scans no longer read `/proc/<pid>/cmdline` for processes whose `comm` name cannot match agy, a JS runtime, or a shell wrapper, cutting most file reads in process listing and cleanup.
 - `agk auth quota` and `agk auth refresh` resolve target profiles from the already-loaded list instead of re-reading each profile from disk per lookup.
+- Home and data directory resolution (`~/.agk-reborn`, `~/.gemini`) is memoized per env state instead of re-resolving on every profile and auth-file access.
 - `getQuotaWithRefresh` fetches user info in parallel with the project-id and quota requests, removing one sequential network round trip whenever user info is needed.
 - WSL detection is memoized per process and evaluated once per browser launch instead of reading `/proc/version` twice.
 - Production bundles (`cli.js`, `index.js`, `index.cjs`) are minified outside watch mode, roughly halving parse time on every CLI startup.
-- New tests cover the profile fast path and legacy fallback, the single-scan `inspectProfiles`, and the parallel quota/userinfo fetch.
+- New tests cover the profile fast path, legacy-dir fallback and squatter rejection, the single-scan `inspectProfiles`, shell-wrapper process matching, and the parallel quota/userinfo fetch.
 
 ## v0.2.2 · 18/11/2026
 
