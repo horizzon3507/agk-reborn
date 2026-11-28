@@ -333,16 +333,21 @@ export async function getQuotaWithRefresh(
     ? decodeJwtPayload(refreshedTokens.id_token)?.email
     : undefined
 
-  if (options?.includeUserInfo && !email) {
-    try {
-      const info = await getUserInfo(refreshedTokens.access_token, options)
-      email = info.email
-    } catch (err) {
-      warnings.push(
-        err instanceof Error ? err.message : "Could not fetch user info"
-      )
-    }
-  }
+  // Fetch the project id (and then the quota) in parallel with the userinfo
+  // lookup: the chains are independent, so this saves one network round
+  // trip whenever userinfo is actually needed.
+  const userInfoPromise =
+    options?.includeUserInfo && !email
+      ? getUserInfo(refreshedTokens.access_token, options)
+          .then((info) => {
+            email = info.email
+          })
+          .catch((err: unknown) => {
+            warnings.push(
+              err instanceof Error ? err.message : "Could not fetch user info"
+            )
+          })
+      : null
 
   const projectAssist = await fetchProjectId(
     refreshedTokens.access_token,
@@ -356,6 +361,8 @@ export async function getQuotaWithRefresh(
     options
   )
   if (quotaResult.warnings) warnings.push(...quotaResult.warnings)
+
+  if (userInfoPromise) await userInfoPromise
 
   const out: RefreshedQuotaResult = {
     ...quotaResult,
