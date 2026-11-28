@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync as readFileSyncString,
   rmSync,
   statSync,
   symlinkSync,
@@ -28,6 +29,7 @@ import {
   getGeminiDir,
   getLiveAuthFilePath,
   getProfile,
+  inspectProfiles,
   listCorruptProfileDirs,
   listProfiles,
   loadProfileSnapshots,
@@ -310,5 +312,81 @@ describe("storage, atomic fs, lock, and profile safety", () => {
     writeFileSync(join(badDir, "meta.json"), '{"email": 12345}')
     assert.equal(listProfiles().length, 2)
     assert.equal(listCorruptProfileDirs().length, 1)
+  })
+
+  it("getProfile resolves via the deterministic directory fast path", () => {
+    saveProfile("fast@gmail.com", [
+      {
+        relPath: AGY_TOKEN_REL,
+        content: JSON.stringify({
+          token: { access_token: "a", refresh_token: "r" },
+        }),
+        email: "fast@gmail.com",
+      },
+    ])
+    saveProfile("other@gmail.com", [
+      {
+        relPath: AGY_TOKEN_REL,
+        content: JSON.stringify({
+          token: { access_token: "b", refresh_token: "r2" },
+        }),
+        email: "other@gmail.com",
+      },
+    ])
+
+    const hit = getProfile("FAST@gmail.com")
+    assert.equal(hit?.email, "fast@gmail.com")
+    assert.ok(hit?.path.endsWith("fast@gmail.com"))
+    assert.equal(getProfile("missing@gmail.com"), null)
+  })
+
+  it("getProfile falls back to a full scan for legacy hashed directories", () => {
+    saveProfile("legacy@gmail.com", [
+      {
+        relPath: AGY_TOKEN_REL,
+        content: JSON.stringify({
+          token: { access_token: "a", refresh_token: "r" },
+        }),
+        email: "legacy@gmail.com",
+      },
+    ])
+
+    // Simulate a directory layout written by an older sanitizer
+    const profilesDir = join(getAgkDir(), "profiles")
+    const currentDir = join(profilesDir, "legacy@gmail.com")
+    const legacyDir = join(profilesDir, "legacy_at_gmail_com~abc123")
+    rmSync(legacyDir, { recursive: true, force: true })
+    mkdirSync(legacyDir, { recursive: true })
+    writeFileSync(
+      join(legacyDir, "meta.json"),
+      readFileSyncString(join(currentDir, "meta.json"))
+    )
+    rmSync(currentDir, { recursive: true, force: true })
+
+    const hit = getProfile("legacy@gmail.com")
+    assert.equal(hit?.email, "legacy@gmail.com")
+    assert.ok(hit?.path.endsWith("legacy_at_gmail_com~abc123"))
+  })
+
+  it("inspectProfiles returns profiles and corrupt dirs from one scan", () => {
+    saveProfile("solo@gmail.com", [
+      {
+        relPath: AGY_TOKEN_REL,
+        content: JSON.stringify({
+          token: { access_token: "a", refresh_token: "r" },
+        }),
+        email: "solo@gmail.com",
+      },
+    ])
+    const badDir = join(getAgkDir(), "profiles", "broken@example.com")
+    mkdirSync(badDir, { recursive: true })
+    writeFileSync(join(badDir, "meta.json"), "not-json")
+
+    const scan = inspectProfiles()
+    assert.deepEqual(
+      scan.profiles.map((p) => p.email),
+      ["solo@gmail.com"]
+    )
+    assert.deepEqual(scan.corruptDirs, [badDir])
   })
 })
