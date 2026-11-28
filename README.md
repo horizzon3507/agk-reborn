@@ -139,6 +139,13 @@ A profile is a per-account snapshot under `$AGK_HOME/profiles/<email>/` (`0700` 
 - Profiles hold real refresh tokens; protect `$AGK_HOME` like `~/.ssh`.
 - Outbound HTTPS only to Google endpoints. Tokens, JWTs, and `GOCSPX-*` secrets are redacted from output and `--json` payloads.
 
+## Performance
+
+- Profile lookups read the deterministic profile directory directly instead of scanning every saved profile.
+- Process scans skip `/proc/<pid>/cmdline` for processes whose name cannot match `agy`, a JS runtime, or a shell wrapper.
+- Quota checks fetch user info in parallel with the project-id and quota requests.
+- Shipped bundles are minified for faster startup.
+
 ## SDK
 
 ```ts
