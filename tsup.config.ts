@@ -20,6 +20,7 @@ export default defineConfig((options) => {
       sourcemap: true,
       splitting: false,
       shims: false,
+      minify: !options.watch,
     },
     {
       entry: {
@@ -34,6 +35,7 @@ export default defineConfig((options) => {
       sourcemap: true,
       splitting: false,
       shims: false,
+      minify: !options.watch,
     },
   ]
 })
