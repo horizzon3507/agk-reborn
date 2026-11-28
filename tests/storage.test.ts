@@ -395,8 +395,8 @@ describe("storage, atomic fs, lock, and profile safety", () => {
     )
 
     // Lookup of the squatted directory name must not return the other
-    // profile via the fast path.
-    assert.equal(getProfile("squatter@gmail.com")?.email, "owner@gmail.com")
+    // profile via the fast path, and no stored profile owns that email.
+    assert.equal(getProfile("squatter@gmail.com"), null)
     const hit = getProfile("owner@gmail.com")
     assert.equal(hit?.email, "owner@gmail.com")
   })
