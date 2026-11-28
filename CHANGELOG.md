@@ -19,6 +19,19 @@ Each release heading is the version and date (`## v0.2.0 · 18/11/2026`); under 
 
 </details>
 
+## v0.3.0 · 27/11/2026
+
+Performance pass across the hot paths: fewer disk reads on every account operation, one network round trip fewer on quota checks, smaller bundles, and tests locking each gain in place. This version was made for CLI on 27/11/2026 (v0.3.0).
+
+- `getProfile` and profile-path resolution now read the deterministic profile directory directly instead of scanning and parsing every `meta.json` on disk; legacy hashed directories still resolve through the full scan.
+- `listProfiles` and `listCorruptProfileDirs` share a single directory scan through the new `inspectProfiles`, so `agk doctor` reads each profile once instead of twice.
+- Linux process scans no longer read `/proc/<pid>/cmdline` for processes whose `comm` name cannot match agy, a JS runtime, or a shell wrapper, cutting most file reads in process listing and cleanup.
+- `agk auth quota` and `agk auth refresh` resolve target profiles from the already-loaded list instead of re-reading each profile from disk per lookup.
+- `getQuotaWithRefresh` fetches user info in parallel with the project-id and quota requests, removing one sequential network round trip whenever user info is needed.
+- WSL detection is memoized per process and evaluated once per browser launch instead of reading `/proc/version` twice.
+- Production bundles (`cli.js`, `index.js`, `index.cjs`) are minified outside watch mode, roughly halving parse time on every CLI startup.
+- New tests cover the profile fast path and legacy fallback, the single-scan `inspectProfiles`, and the parallel quota/userinfo fetch.
+
 ## v0.2.2 · 18/11/2026
 
 Own-brand cleanup: dropped the upstream logo and MIT notice, refreshed the README. This version was made for CLI on 18/11/2026 (v0.2.2).
