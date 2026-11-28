@@ -26,7 +26,21 @@ const GEMINI_ENV_KEYS = [
 
 const AGK_ENV_KEYS = ["AGK_HOME", "AGK_DIR"] as const
 
+let cachedHomeKey: string | null = null
+let cachedHomeDir: string | null = null
+
 export function resolveHomeDir(): string {
+  const envKey = `${process.env["HOME"] ?? ""}\u0000${process.env["USERPROFILE"] ?? ""}`
+  if (cachedHomeDir !== null && cachedHomeKey === envKey) {
+    return cachedHomeDir
+  }
+  const resolved = resolveHomeDirUncached()
+  cachedHomeKey = envKey
+  cachedHomeDir = resolved
+  return resolved
+}
+
+function resolveHomeDirUncached(): string {
   try {
     const home = homedir().trim()
     if (home && isAbsolute(home)) {
@@ -71,20 +85,41 @@ function readEnvDirOverride(keys: readonly string[]): string | null {
   return null
 }
 
+let cachedGeminiKey: string | null = null
+let cachedGeminiDir: string | null = null
+let cachedAgkKey: string | null = null
+let cachedAgkDir: string | null = null
+
+function envSnapshot(keys: readonly string[]): string {
+  return keys.map((key) => process.env[key] ?? "").join("\u0000")
+}
+
 export function isGeminiDirOverridden(): boolean {
   return readEnvDirOverride(GEMINI_ENV_KEYS) !== null
 }
 
 export function getGeminiDir(): string {
-  return (
+  const key = `${envSnapshot(GEMINI_ENV_KEYS)}\u0000${resolveHomeDir()}`
+  if (cachedGeminiDir !== null && cachedGeminiKey === key) {
+    return cachedGeminiDir
+  }
+  const dir =
     readEnvDirOverride(GEMINI_ENV_KEYS) ?? join(resolveHomeDir(), ".gemini")
-  )
+  cachedGeminiKey = key
+  cachedGeminiDir = dir
+  return dir
 }
 
 export function getAgkDir(): string {
-  return (
+  const key = `${envSnapshot(AGK_ENV_KEYS)}\u0000${resolveHomeDir()}`
+  if (cachedAgkDir !== null && cachedAgkKey === key) {
+    return cachedAgkDir
+  }
+  const dir =
     readEnvDirOverride(AGK_ENV_KEYS) ?? join(resolveHomeDir(), ".agk-reborn")
-  )
+  cachedAgkKey = key
+  cachedAgkDir = dir
+  return dir
 }
 
 export function getProfilesDir(): string {
