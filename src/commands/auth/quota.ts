@@ -267,6 +267,15 @@ export default defineCommand({
     const activeEmail = detectCurrentSessionEmail() ?? getActiveAccountEmail()
     let requestedEmail = posEmail ?? flagEmail
 
+    // Resolve against the already-loaded list instead of re-reading each
+    // profile's meta.json from disk for every lookup.
+    const findLoadedProfile = (email: string | null) => {
+      const normalized = email ? normalizeEmail(email) : null
+      return normalized
+        ? (profiles.find((profile) => profile.email === normalized) ?? null)
+        : null
+    }
+
     if (!requestedEmail) {
       const firstProfile = profiles[0]
       if (!firstProfile) {
@@ -275,12 +284,11 @@ export default defineCommand({
       }
 
       if (singleShot || profiles.length === 1) {
-        const activeMatch = activeEmail ? getProfile(activeEmail) : null
+        const activeMatch = findLoadedProfile(activeEmail)
         requestedEmail = activeMatch?.email ?? firstProfile.email
       } else {
         const defaultChoice =
-          (activeEmail ? getProfile(activeEmail)?.email : undefined) ??
-          firstProfile.email
+          findLoadedProfile(activeEmail)?.email ?? firstProfile.email
         const selected = await p.select<string>({
           message: "Account to monitor:",
           options: profiles.map((profile) => {
@@ -303,7 +311,7 @@ export default defineCommand({
       }
     }
 
-    const targetProfile = getProfile(requestedEmail)
+    const targetProfile = findLoadedProfile(requestedEmail ?? null)
     if (!targetProfile) {
       reportError(
         `No profile for ${requestedEmail}. Run agk auth list to see saved accounts.`,
