@@ -421,17 +421,31 @@ function readLinuxProcTable(): RawProcessRow[] | null {
     }
 
     let argv: string[] = []
-    try {
-      const cmdBuf = readFileSync(`${procDir}/cmdline`)
-      if (cmdBuf.length > 0) {
-        const rawParts = cmdBuf.toString("utf-8").split("\0")
-        while (rawParts.length > 0 && rawParts[rawParts.length - 1] === "") {
-          rawParts.pop()
+    // Cheap reject before reading /proc/<pid>/cmdline: when the comm name
+    // cannot belong to agy or a JS runtime that could host it, the argv
+    // cannot match either, so skip the file read for those processes.
+    const commBase = comm.trim() ? executableBaseName(comm.trim()) : ""
+    const argvCannotMatch =
+      commBase !== "" &&
+      !TARGET_CLI_NAMES.has(commBase) &&
+      !JS_RUNTIMES.has(commBase) &&
+      !SHELL_WRAPPERS.has(commBase) &&
+      commBase !== "env" &&
+      !isSelfToken(comm.trim()) &&
+      !/<defunct>/i.test(comm.trim())
+    if (!argvCannotMatch) {
+      try {
+        const cmdBuf = readFileSync(`${procDir}/cmdline`)
+        if (cmdBuf.length > 0) {
+          const rawParts = cmdBuf.toString("utf-8").split("\0")
+          while (rawParts.length > 0 && rawParts[rawParts.length - 1] === "") {
+            rawParts.pop()
+          }
+          argv = rawParts
         }
-        argv = rawParts
+      } catch {
+        // Kernel thread or raced exit
       }
-    } catch {
-      // Kernel thread or raced exit
     }
 
     const command = argv.length > 0 ? argv.join(" ") : comm
