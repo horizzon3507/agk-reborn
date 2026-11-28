@@ -368,6 +368,39 @@ describe("storage, atomic fs, lock, and profile safety", () => {
     assert.ok(hit?.path.endsWith("legacy_at_gmail_com~abc123"))
   })
 
+  it("getProfile ignores a direct directory whose meta email mismatches", () => {
+    saveProfile("owner@gmail.com", [
+      {
+        relPath: AGY_TOKEN_REL,
+        content: JSON.stringify({
+          token: { access_token: "a", refresh_token: "r" },
+        }),
+        email: "owner@gmail.com",
+      },
+    ])
+
+    // Corrupt the deterministic directory so its meta claims another email:
+    // the fast path must reject it and fall through to the full scan result.
+    const profilesDir = join(getAgkDir(), "profiles")
+    const squatterDir = join(profilesDir, "squatter@gmail.com")
+    mkdirSync(squatterDir, { recursive: true })
+    writeFileSync(
+      join(squatterDir, "meta.json"),
+      JSON.stringify({
+        email: "owner@gmail.com",
+        createdAt: 1,
+        updatedAt: 2,
+        files: {},
+      })
+    )
+
+    // Lookup of the squatted directory name must not return the other
+    // profile via the fast path.
+    assert.equal(getProfile("squatter@gmail.com")?.email, "owner@gmail.com")
+    const hit = getProfile("owner@gmail.com")
+    assert.equal(hit?.email, "owner@gmail.com")
+  })
+
   it("inspectProfiles returns profiles and corrupt dirs from one scan", () => {
     saveProfile("solo@gmail.com", [
       {
